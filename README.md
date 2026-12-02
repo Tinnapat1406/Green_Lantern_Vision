@@ -17,6 +17,8 @@ No ring at hand? Click **Ring: Auto** in the top-right corner to switch to **Rin
 
 Once the ring is found, a glowing green band appears around that finger and slowly pulses, so you always know where the power will come from.
 
+No camera at all? Click any gesture in the bottom-left guide and a ghost hand floats up in the middle of the frame to preview that construct — it drifts gently so trailing effects like the tornado and chain still move. Click the gesture again to stop. If the hand-tracking model fails to download, a retry button appears instead of a dead screen.
+
 ## Gestures
 
 | Gesture | Construct | Effect |
@@ -58,7 +60,7 @@ Webcam ──► <video> ──► MediaPipe GestureRecognizer (WASM + GPU, ~30 
 
 A few details that make it feel smooth:
 
-- **Landmark smoothing.** Raw landmarks jitter a little every frame, so each point is eased toward its new position (a simple lerp) before anything reads it.
+- **Landmark smoothing.** Raw landmarks jitter a little every frame, so each point (x, y and z) is eased toward its new position with a time-based factor `1 - e^(-speed·dt)` — the same feel at any camera frame rate. The smoothing writes into one stable array instead of allocating 21 new objects per frame, so the tracking loop produces no garbage-collector churn.
 - **Gesture debouncing.** A new gesture must be held for 150 ms with more than 60% confidence before it counts. This stops constructs from flickering when the model briefly misreads a frame.
 - **Grace period.** If the model loses your hand for a frame or two, the last known position is kept for 200 ms instead of hiding everything at once. Constructs no longer blink when your hand moves fast or the light changes.
 - **Summon and exit animations.** Every construct grows out of the ring with an easing curve, and a flash of light plays at the ring each time. On a gesture change, the old construct stays mounted for 200 ms and runs the same progress value backwards, so it shrinks back into the ring. If you switch back mid-shrink, it simply grows again. Both are driven by frame `delta`, so they run at the same speed on 60 Hz and 120 Hz displays.
@@ -70,6 +72,9 @@ A few details that make it feel smooth:
 - **Bending with inertia.** A trailing point follows the hand with a delta-based lerp. Each grain is pulled toward it by height² (squared height), so the base stays on your palm while the top swings in a smooth curve.
 - **No cropping.** The video container matches the camera's aspect ratio, so landmark coordinates map 1:1 onto the overlay at any screen size.
 - **State vs. ref.** Hand position changes ~60 times a second and lives in a ref read inside `useFrame`. Only the gesture name and the ring finger are React state, so React re-renders a handful of times instead of every frame.
+- **Only the pixels it needs.** Ring detection never copies the whole 1280×720 frame. Each check blits ~15 patches of at most 40×40 px around the finger segments into one small reusable canvas — about 1000× fewer pixels per check than a full-frame copy.
+- **Retina without the bill.** The construct overlay is all soft additive glows, so it renders at a capped 1.5× pixel ratio with MSAA off. On a 2× display that is roughly half the shaded pixels, with no visible difference on blurred sprites.
+- **One-shots go dormant.** The summon flash and sparkle burst stop doing per-frame work the moment they finish fading, instead of invisibly tracking the hand for as long as the construct stays up.
 
 ## Tech stack
 
@@ -97,17 +102,21 @@ src/app/
 ├─ components/
 │  ├─ CameraFeed.tsx            Opens the webcam and wires everything together
 │  ├─ RingScene.tsx             Three.js overlay: ring marker + active construct
-│  ├─ GestureGuide.tsx          On-screen list of gestures, highlights the active one
+│  ├─ GestureGuide.tsx          On-screen gesture list; highlights the active one, click to demo
 │  └─ constructs/
 │     ├─ Shield.tsx
 │     ├─ Beam.tsx
 │     ├─ PowerOrb.tsx
 │     ├─ SandTornado.tsx        Particle whirlwind on an upturned palm
+│     ├─ Hammer.tsx             Winds up, smashes and recovers on a loop
+│     ├─ Wall.tsx               Brick wall that builds itself row by row
+│     ├─ Chain.tsx              Wrecking ball on a rope-physics chain
 │     ├─ RingFlash.tsx          Flash of light at the ring on every summon
 │     └─ SparkleBurst.tsx       Twinkling sparks when a construct changes or vanishes
 ├─ hooks/
-│  ├─ useHandTracking.ts        MediaPipe loop, smoothing, gesture debouncing
+│  ├─ useHandTracking.ts        MediaPipe loop, smoothing, gesture debouncing, model retry
 │  ├─ useRingDetection.ts       Finds which finger wears the green ring
+│  ├─ useDemoHand.ts            Ghost hand that stands in when no hand is in view
 │  └─ useSummon.ts              0 ↔ 1 summon/exit progress + easing
 └─ lib/                         Pure functions, no React
    ├─ fingers.ts                Landmark indices and ring position per finger
@@ -134,8 +143,15 @@ src/app/
 - [x] No flicker when tracking briefly loses the hand
 - [x] Steady construct size on noisy laptop webcams
 - [x] Detect the ring from more hand angles
-- [ ] More constructs (hammer, wall, chain)
+- [x] More constructs (hammer, wall, chain)
+- [x] Demo mode: preview any construct with a ghost hand, no camera or ring needed
+- [x] Recover with a retry button when the model fails to download
+- [x] Performance pass: patch-based ring detection, zero-allocation smoothing, capped pixel ratio, dormant one-shot effects
 - [ ] Deploy a live demo
+- [ ] Sound: a hum per construct, an impact for the hammer, a crackle for the beam
+- [ ] Two-hand constructs (a bow drawn between the hands, a shield wall)
+- [ ] Record and share a clip from inside the app
+- [ ] Mobile: front camera + touch fallbacks for the guide
 
 ## Why this project
 
