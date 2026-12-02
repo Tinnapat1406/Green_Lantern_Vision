@@ -8,6 +8,7 @@ import { toScene } from "@/app/lib/coords";
 import { useSummon, easeOut } from "@/app/hooks/useSummon";
 import { handScale } from "@/app/lib/scale";
 import { getBeamTexture, getGlowTexture, getPanelTexture } from "@/app/lib/glow";
+import { impactSound } from "@/app/lib/sound";
 
 const HANDLE = 220;        // handle length (px at scale 1)
 const HEAD_W = 170;
@@ -41,6 +42,7 @@ export function Hammer({ handRef, finger, leaving }: ConstructProps) {
   const headMatRef = useRef<MeshBasicMaterial>(null);
   const shockRef = useRef<Sprite>(null);
   const summon = useSummon(6, leaving);
+  const prevImpact = useRef(0);
   const beamTex = useMemo(() => getBeamTexture(), []);
   const panel = useMemo(() => getPanelTexture(), []);
   const glow = useMemo(() => getGlowTexture(), []);
@@ -68,6 +70,11 @@ export function Hammer({ handRef, finger, leaving }: ConstructProps) {
     const t = state.clock.getElapsedTime();
     const { angle: lean, impact } = swing((t / SWING_PERIOD) % 1);
     if (swingRef.current) swingRef.current.rotation.z = lean;
+
+    // The thud lands exactly when the visual shockwave starts (impact's rising
+    // edge), quieter while the hammer is still growing out of the ring
+    if (impact > 0 && prevImpact.current === 0) impactSound(summon.current);
+    prevImpact.current = impact;
 
     if (headMatRef.current) headMatRef.current.opacity = 0.75 + impact * 0.25;
     if (shockRef.current) {

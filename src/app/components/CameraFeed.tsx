@@ -7,6 +7,7 @@ import { RingScene } from "./RingScene";
 import { FINGERS } from "@/app/lib/fingers";
 import { GestureGuide } from "./GestureGuide";
 import { useDemoHand } from "../hooks/useDemoHand";
+import { setMuted, unlock } from "@/app/lib/sound";
 
 
 
@@ -32,6 +33,20 @@ export function CameraFeed() {
     function toggleDemo(next: string) {
         setDemo(demo === next ? null : next);
     }
+
+    // Sound is on by default, but the browser keeps audio silent until the first
+    // user gesture — the one-time pointer-down unlocks it, no separate click needed.
+    const [soundOn, setSoundOn] = useState(true);
+    function toggleSound() {
+        unlock();
+        setMuted(soundOn);
+        setSoundOn(!soundOn);
+    }
+    useEffect(() => {
+        const once = () => unlock();
+        window.addEventListener("pointerdown", once, { once: true });
+        return () => window.removeEventListener("pointerdown", once);
+    }, []);
 
     const startCamera = useCallback(async () => {
         try {
@@ -86,6 +101,15 @@ export function CameraFeed() {
                 : "border-white/30 bg-black/50 text-white/70"
             }`}>
                 {manualRing ? "Ring: On" : "Ring: Auto"}
+            </button>
+
+            <button onClick={toggleSound}
+                className={`absolute top-16 right-4 rounded-full border px-4 py-2 font-mono text-sm transition ${
+                soundOn
+                ? "border-green-400 bg-green-400/20 text-green-300 shadow-[0_0_12px_#39ff14]"
+                : "border-white/30 bg-black/50 text-white/70"
+            }`}>
+                {soundOn ? "Sound: On" : "Sound: Off"}
             </button>
 
             <GestureGuide active={sceneGesture} demo={demo} onDemo={toggleDemo} />

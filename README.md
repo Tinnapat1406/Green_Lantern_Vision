@@ -75,6 +75,7 @@ A few details that make it feel smooth:
 - **Only the pixels it needs.** Ring detection never copies the whole 1280×720 frame. Each check blits ~15 patches of at most 40×40 px around the finger segments into one small reusable canvas — about 1000× fewer pixels per check than a full-frame copy.
 - **Retina without the bill.** The construct overlay is all soft additive glows, so it renders at a capped 1.5× pixel ratio with MSAA off. On a 2× display that is roughly half the shaded pixels, with no visible difference on blurred sprites.
 - **One-shots go dormant.** The summon flash and sparkle burst stop doing per-frame work the moment they finish fading, instead of invisibly tracking the hand for as long as the construct stays up.
+- **Sound, synthesized.** Every construct hums — a breathing pad for the shield, a buzz with crackle riding on it for the beam, two close tones beating like a pulse for the orb, swept-noise wind for the tornado, clinking links for the chain — all generated with the Web Audio API from oscillators and filtered noise, no audio files. Hums crossfade in step with the construct morph, the summon whoosh fires with the ring flash, and the hammer's thud lands exactly on the shockwave frame. Browsers keep audio silent until the first click or tap (the Sound button in the top-right also mutes it).
 
 ## Tech stack
 
@@ -126,6 +127,7 @@ src/app/
    ├─ palm.ts                   Palm-up detection from 3D landmarks
    ├─ scale.ts                  Smoothed construct size from hand distance
    ├─ glow.ts                   Cached glow, dot, beam and shield textures
+   ├─ sound.ts                  Web Audio hums and one-shots, synthesized per construct
    └─ constructs.ts             Gesture → construct mapping
 ```
 
@@ -148,7 +150,7 @@ src/app/
 - [x] Recover with a retry button when the model fails to download
 - [x] Performance pass: patch-based ring detection, zero-allocation smoothing, capped pixel ratio, dormant one-shot effects
 - [ ] Deploy a live demo
-- [ ] Sound: a hum per construct, an impact for the hammer, a crackle for the beam
+- [x] Sound: a hum per construct, an impact for the hammer, a crackle for the beam
 - [ ] Two-hand constructs (a bow drawn between the hands, a shield wall)
 - [ ] Record and share a clip from inside the app
 - [ ] Mobile: front camera + touch fallbacks for the guide
