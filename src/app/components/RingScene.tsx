@@ -18,6 +18,7 @@ import { Wall } from "./constructs/Wall";
 import { Chain } from "./constructs/Chain";
 import { getGlowTexture } from "../lib/glow";
 import { handScale } from "../lib/scale";
+import { setConstructSound, flashSound } from "../lib/sound";
 
 const EXIT_MS = 200;
 
@@ -86,7 +87,19 @@ export function RingScene({ handRef, gesture, ringFinger }: SceneProps) {
           const id = setTimeout(() => setShown(target), leaving ? EXIT_MS : 0);
         return () => clearTimeout(id);
       }, [shown, target, leaving]);
-  
+
+      // The hum follows the INTENDED construct (target), so it starts fading the
+      // moment you switch gestures — in step with the construct shrinking back.
+      useEffect(() => {
+        setConstructSound(ringFinger ? target : "none");
+      }, [target, ringFinger]);
+      // The whoosh plays when a construct actually appears (display flips),
+      // the same moment RingFlash mounts.
+      useEffect(() => {
+        if (ringFinger && display !== "none") flashSound();
+      }, [display, ringFinger]);
+      useEffect(() => () => setConstructSound("none"), []);
+
   return (
     <div className="pointer-events-none absolute inset-0">
       {/* Soft additive glows don't need retina resolution or MSAA — the scene is
