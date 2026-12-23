@@ -33,6 +33,7 @@ function savePref(key: string, value: boolean) {
 export function CameraFeed() {
     const videoRef = useRef<HTMLVideoElement>(null);
     const stageRef = useRef<HTMLDivElement>(null);
+    const snapshotRef = useRef<(() => void) | null>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [status, setStatus] = useState("starting");
     const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
@@ -74,6 +75,21 @@ export function CameraFeed() {
         const once = () => unlock();
         window.addEventListener("pointerdown", once, { once: true });
         return () => window.removeEventListener("pointerdown", once);
+    }, []);
+
+    // Keyboard shortcuts for a demo machine: M mute, R ring mode, S snapshot.
+    // Keydown also counts as the user gesture that unlocks audio.
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.metaKey || e.ctrlKey || e.altKey) return;
+            if (e.target instanceof HTMLElement && e.target.closest("input, select, textarea")) return;
+            const k = e.key.toLowerCase();
+            if (k === "m") { unlock(); setSoundOn((on) => { savePref("glv.sound", !on); setMuted(on); return !on; }); }
+            else if (k === "r") setManualRing((prev) => { savePref("glv.ring", !prev); return !prev; });
+            else if (k === "s") snapshotRef.current?.();
+        };
+        window.addEventListener("keydown", onKey);
+        return () => window.removeEventListener("keydown", onKey);
     }, []);
 
     const startCamera = useCallback(async (deviceId?: string) => {
@@ -138,6 +154,10 @@ export function CameraFeed() {
         }, "image/png");
     }
 
+    useEffect(() => {
+        snapshotRef.current = snapshot; // keep the shortcut pointing at the fresh closure
+    });
+
     function pickCamera(id: string) {
         setCameraId(id);
         try { window.localStorage.setItem("glv.camera", id); } catch {}
@@ -199,6 +219,10 @@ export function CameraFeed() {
                 className="absolute top-28 right-4 rounded-full border border-white/30 bg-black/50 px-4 py-2 font-mono text-sm text-white/70 transition hover:border-green-400 hover:text-green-300">
                 📸 Snap
             </button>
+
+            <p className="absolute bottom-4 right-4 font-mono text-xs text-white/30">
+                M sound · R ring · S snap
+            </p>
 
             <GestureGuide active={sceneGesture} demo={demo} onDemo={toggleDemo} />
 
