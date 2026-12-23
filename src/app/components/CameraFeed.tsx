@@ -32,6 +32,7 @@ function savePref(key: string, value: boolean) {
 
 export function CameraFeed() {
     const videoRef = useRef<HTMLVideoElement>(null);
+    const stageRef = useRef<HTMLDivElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [status, setStatus] = useState("starting");
     const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
@@ -110,6 +111,33 @@ export function CameraFeed() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only; camera switches go through pickCamera
     }, []);
 
+    // One PNG of what the user sees: the mirrored camera frame with the
+    // construct layer composited on top, downloaded directly.
+    function snapshot() {
+        const video = videoRef.current;
+        if (!video || video.videoWidth === 0) return;
+        const out = document.createElement("canvas");
+        out.width = video.videoWidth;
+        out.height = video.videoHeight;
+        const ctx = out.getContext("2d");
+        if (!ctx) return;
+        ctx.translate(out.width, 0);
+        ctx.scale(-1, 1); // the <video> is CSS-mirrored; mirror the pixels to match
+        ctx.drawImage(video, 0, 0, out.width, out.height);
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        const overlay = stageRef.current?.querySelector("canvas");
+        if (overlay) ctx.drawImage(overlay, 0, 0, out.width, out.height);
+        out.toBlob((blob) => {
+            if (!blob) return;
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `green-lantern-${Date.now()}.png`;
+            a.click();
+            URL.revokeObjectURL(url);
+        }, "image/png");
+    }
+
     function pickCamera(id: string) {
         setCameraId(id);
         try { window.localStorage.setItem("glv.camera", id); } catch {}
@@ -119,6 +147,7 @@ export function CameraFeed() {
     return(
          <div className="flex h-screen w-screen items-center justify-center bg-black">
             <div
+            ref={stageRef}
             className="relative"
             style={{ aspectRatio: aspect, width: `min(100vw, ${aspect * 100}vh)` }}
             >
@@ -164,6 +193,11 @@ export function CameraFeed() {
                 : "border-white/30 bg-black/50 text-white/70"
             }`}>
                 {soundOn ? "Sound: On" : "Sound: Off"}
+            </button>
+
+            <button onClick={snapshot} aria-label="Save a snapshot"
+                className="absolute top-28 right-4 rounded-full border border-white/30 bg-black/50 px-4 py-2 font-mono text-sm text-white/70 transition hover:border-green-400 hover:text-green-300">
+                📸 Snap
             </button>
 
             <GestureGuide active={sceneGesture} demo={demo} onDemo={toggleDemo} />

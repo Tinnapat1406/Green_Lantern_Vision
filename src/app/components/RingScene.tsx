@@ -109,7 +109,13 @@ export function RingScene({ handRef, gesture, ringFinger }: SceneProps) {
         orthographic
         camera={{ position: [0, 0, 100], zoom: 1 }}
         dpr={[1, 1.5]}
-        gl={{ antialias: false, stencil: false, powerPreference: "high-performance" }}
+        gl={{
+          antialias: false,
+          stencil: false,
+          powerPreference: "high-performance",
+          // snapshots read the construct layer back after render
+          preserveDrawingBuffer: true,
+        }}
       >
         
         {ringFinger && (
