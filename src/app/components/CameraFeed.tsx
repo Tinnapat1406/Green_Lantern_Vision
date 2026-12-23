@@ -9,6 +9,25 @@ import { GestureGuide } from "./GestureGuide";
 import { useDemoHand } from "../hooks/useDemoHand";
 import { setMuted, unlock } from "@/app/lib/sound";
 
+// Settings that survive a reload. localStorage is unavailable during SSR and
+// may throw in private modes — reads and writes are both guarded.
+function loadPref(key: string, fallback: boolean): boolean {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const v = window.localStorage.getItem(key);
+    return v === null ? fallback : v === "1";
+  } catch {
+    return fallback;
+  }
+}
+function savePref(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, value ? "1" : "0");
+  } catch {
+    // storage full or blocked — the toggle still works for this session
+  }
+}
+
 
 
 export function CameraFeed() {
@@ -17,7 +36,7 @@ export function CameraFeed() {
     const [status, setStatus] = useState("starting");
     const [aspect, setAspect] = useState(16 / 9);
     const { gesture, handRef, modelReady, modelFailed, retryModel } = useHandTracking(videoRef, status === "ready");
-    const [manualRing, setManualRing] = useState(false);
+    const [manualRing, setManualRing] = useState(() => loadPref("glv.ring", false));
     const  detectFinger = useRingDetection(videoRef, handRef, status === "ready" && !manualRing);
     const ringFinger = manualRing ? FINGERS[2] : detectFinger
     const loading = status === "starting" || (status === "ready" && !modelReady && !modelFailed);
@@ -36,10 +55,13 @@ export function CameraFeed() {
 
     // Sound is on by default, but the browser keeps audio silent until the first
     // user gesture — the one-time pointer-down unlocks it, no separate click needed.
-    const [soundOn, setSoundOn] = useState(true);
+    const [soundOn, setSoundOn] = useState(() => loadPref("glv.sound", true));
+    useEffect(() => {
+        setMuted(!soundOn);  // apply the restored preference to the audio engine
+    }, [soundOn]);
     function toggleSound() {
         unlock();
-        setMuted(soundOn);
+        savePref("glv.sound", !soundOn);
         setSoundOn(!soundOn);
     }
     useEffect(() => {
@@ -94,7 +116,7 @@ export function CameraFeed() {
                 {status} · {gesture ?? "no hand"} · ring: {ringFinger?.name ?? "none"}{demo && ` · demo: ${demo}`}
             </p>
 
-            <button onClick ={() => setManualRing((prev)=> !prev)}
+            <button onClick={() => setManualRing((prev) => { savePref("glv.ring", !prev); return !prev; })}
                 className={`absolute top-4 right-4 rounded-full border px-4 py-2 font-mono text-sm transition ${
                 manualRing
                 ? "border-green-400 bg-green-400/20 text-green-300 shadow-[0_0_12px_#39ff14]"
