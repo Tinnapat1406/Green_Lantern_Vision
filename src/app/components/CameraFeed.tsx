@@ -34,6 +34,11 @@ export function CameraFeed() {
     const videoRef = useRef<HTMLVideoElement>(null);
     const streamRef = useRef<MediaStream | null>(null);
     const [status, setStatus] = useState("starting");
+    const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+    const [cameraId, setCameraId] = useState<string>(() => {
+        if (typeof window === "undefined") return "";
+        try { return window.localStorage.getItem("glv.camera") ?? ""; } catch { return ""; }
+    });
     const [aspect, setAspect] = useState(16 / 9);
     const { gesture, handRef, modelReady, modelFailed, retryModel } = useHandTracking(videoRef, status === "ready");
     const [manualRing, setManualRing] = useState(() => loadPref("glv.ring", false));
@@ -70,10 +75,13 @@ export function CameraFeed() {
         return () => window.removeEventListener("pointerdown", once);
     }, []);
 
-    const startCamera = useCallback(async () => {
+    const startCamera = useCallback(async (deviceId?: string) => {
         try {
+            streamRef.current?.getTracks().forEach((track) => track.stop());
             const stream = await navigator.mediaDevices.getUserMedia({
-                video: { width: 1280, height: 720, facingMode: "user" },
+                video: deviceId
+                    ? { width: 1280, height: 720, deviceId: { exact: deviceId } }
+                    : { width: 1280, height: 720, facingMode: "user" },
             });
             const video = videoRef.current;
             if (!video) {
@@ -85,19 +93,28 @@ export function CameraFeed() {
             await video.play();
             setAspect(video.videoWidth / video.videoHeight);
             setStatus("ready");
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            setCameras(devices.filter((d) => d.kind === "videoinput"));
         } catch (err) {
             setStatus(err instanceof DOMException && err.name === "NotAllowedError" ? "denied" : "error");
         }
     }, []);
 
     useEffect(() => {
-        startCamera();
+        startCamera(cameraId || undefined).catch(() => startCamera());
 
         return() => {
             streamRef.current?.getTracks().forEach((track) => track.stop());
             streamRef.current = null;
         };
-    }, [startCamera]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only; camera switches go through pickCamera
+    }, []);
+
+    function pickCamera(id: string) {
+        setCameraId(id);
+        try { window.localStorage.setItem("glv.camera", id); } catch {}
+        void startCamera(id || undefined);
+    }
 
     return(
          <div className="flex h-screen w-screen items-center justify-center bg-black">
@@ -112,6 +129,21 @@ export function CameraFeed() {
                 className="h-full w-full -scale-x-100"
             />
             <RingScene handRef={sceneHandRef} gesture={sceneGesture} ringFinger={sceneFinger} />
+            {cameras.length > 1 && (
+                <select
+                    aria-label="Camera"
+                    value={cameraId}
+                    onChange={(e) => pickCamera(e.target.value)}
+                    className="absolute top-12 left-4 max-w-56 rounded border border-white/30 bg-black/50 px-2 py-1 font-mono text-xs text-white/80"
+                >
+                    <option value="">Default camera</option>
+                    {cameras.map((c, i) => (
+                        <option key={c.deviceId} value={c.deviceId}>
+                            {c.label || `Camera ${i + 1}`}
+                        </option>
+                    ))}
+                </select>
+            )}
             <p className="absolute top-4 left-4 font-mono text-green-400">
                 {status} · {gesture ?? "no hand"} · ring: {ringFinger?.name ?? "none"}{demo && ` · demo: ${demo}`}
             </p>
