@@ -29,6 +29,14 @@ function context(): AudioContext | null {
     master = ctx.createGain();
     master.gain.value = muted ? 0 : MASTER;
     master.connect(ctx.destination);
+    // A hidden tab kept humming — the loops run off the audio clock, not rAF.
+    // Suspend the whole context while hidden; resume (respecting the mute
+    // state, which lives in the master gain) when the tab comes back.
+    document.addEventListener("visibilitychange", () => {
+      if (!ctx) return;
+      if (document.hidden) void ctx.suspend().catch(() => {});
+      else void ctx.resume().catch(() => {});
+    });
   }
   if (ctx.state === "suspended") void ctx.resume().catch(() => {});
   return ctx;
